@@ -11,7 +11,7 @@ from openap.backends import BackendType
 # Type alias for numeric inputs (scalar, array, or symbolic)
 Numeric = Any
 from openap.extra import ndarrayconvert
-from openap.aero import fpm, kts
+from openap.aero import fpm, g0, kts
 
 from .base import FuelFlowBase
 
@@ -113,18 +113,19 @@ class FuelFlow(FuelFlowBase):
         ratio = (total_ac_thrust / n_eng) / max_eng_thrust
 
         # the approximation formula for limits:
-        # x = x_min+(log(1+exp(k(x-x_min)))-log(1+exp(k(x-x_max))))/log(1+exp(k))
+        # x = x_min + (log(1+exp(k*(x-x_min))) - log(1+exp(k*(x-x_max)))) / k
         # where x_min, x_max - lower and upper bounds
         # and k - sharpness of the corners
 
-        # limit the lowest/highest ratio to 0.03/1 without creating discontinuity
-        ratio = (
-            (
-                b.log(1 + b.exp(50 * (ratio - 0.03)))
-                - b.log(1 + b.exp(45 * (ratio - 1.2)))
-            )
-            / (b.log(1 + b.exp(50)))
-        ) + 0.03
+        # limit the lowest/highest ratio to 0.03/1.2 without creating discontinuity
+        k = 50.0
+        x_min = 0.03
+        x_max = 1.2
+        z1 = k * (ratio - x_min)
+        z2 = k * (ratio - x_max)
+        sp1 = b.maximum(z1, 0.0) + b.log(1.0 + b.exp(-b.abs(z1)))
+        sp2 = b.maximum(z2, 0.0) + b.log(1.0 + b.exp(-b.abs(z2)))
+        ratio = x_min + (sp1 - sp2) / k
 
         fuelflow = self.func_fuel(ratio) * n_eng
 
@@ -134,7 +135,7 @@ class FuelFlow(FuelFlowBase):
     def takeoff(
         self,
         tas: Numeric,
-        alt: Optional[Numeric] = None,
+        alt: Optional[Numeric] = 0,
         throttle: Numeric = 1,
     ) -> Numeric:
         """Compute the fuel flow at takeoff.
@@ -153,8 +154,15 @@ class FuelFlow(FuelFlowBase):
             Fuel flow (unit: kg/s).
 
         """
+        if alt is None or (
+            hasattr(alt, "dtype")
+            and alt.dtype == object
+            and alt.size == 1
+            and alt.item() is None
+        ):
+            alt = 0
         Tmax = self.thrust.takeoff(tas=tas, alt=alt)
-        fuelflow = throttle * self.at_thrust(Tmax)
+        fuelflow = self.at_thrust(throttle * Tmax)
         return fuelflow
 
     @ndarrayconvert
@@ -193,7 +201,14 @@ class FuelFlow(FuelFlowBase):
 
         gamma = b.arctan2(vs * fpm, tas * kts)
 
-        T = D + mass * 9.81 * b.sin(gamma) + mass * acc
+        T = D + mass * g0 * b.sin(gamma) + mass * acc
+
+        if limit:
+            T_idle = self.thrust.descent_idle(tas=tas, alt=alt, dT=dT)
+            T_max = b.maximum(
+                self.thrust.climb(tas=tas, alt=alt, roc=b.abs(vs), dT=dT), T_idle
+            )
+            T = b.clip(T, T_idle, T_max)
 
         fuelflow = self.at_thrust(T)
 

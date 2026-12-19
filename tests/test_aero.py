@@ -17,10 +17,10 @@ RTOL = 1e-4  # 0.01% relative tolerance
 
 # Expected values (computed with the openap implementation)
 EXPECTED = {
-    # Atmospheric properties at h=10000m
+    # Atmospheric properties at h=10000m (ISA 1976 with R=287.05287)
     "temperature_10km": 223.15,  # K
-    "density_10km": 0.412604,  # kg/m³
-    "pressure_10km": 26429.70,  # Pa
+    "density_10km": 0.412706,  # kg/m³
+    "pressure_10km": 26436.24,  # Pa
     "vsound_10km": 299.4632,  # m/s
     # Atmospheric properties at h=0m (sea level)
     "temperature_0m": 288.15,  # K
@@ -29,17 +29,17 @@ EXPECTED = {
     "vsound_0m": 340.294,  # m/s
     # Stratosphere (h=15000m)
     "temperature_15km": 216.65,  # K (constant in stratosphere)
-    "pressure_15km": 12041.15,  # Pa
+    "pressure_15km": 12044.55,  # Pa
     # ISA altitude from pressure
     "h_isa_sealevel": 0.0,  # m (p=101325 Pa)
-    "h_isa_10km": 10000.0,  # m (p≈26500 Pa)
+    "h_isa_10km": 10000.0,  # m (p≈26436 Pa)
     # Airspeed conversions at h=10000m
-    "tas_from_eas": 344.6127,  # m/s (EAS=200 m/s at 10km)
-    "eas_from_tas": 116.0723,  # m/s (TAS=200 m/s at 10km)
-    "tas_from_cas": 314.5946,  # m/s (CAS=200 m/s at 10km)
-    "cas_from_tas": 120.7405,  # m/s (TAS=200 m/s at 10km)
+    "tas_from_eas": 344.5701,  # m/s (EAS=200 m/s at 10km)
+    "eas_from_tas": 116.0867,  # m/s (TAS=200 m/s at 10km)
+    "tas_from_cas": 314.5636,  # m/s (CAS=200 m/s at 10km)
+    "cas_from_tas": 120.7550,  # m/s (TAS=200 m/s at 10km)
     "mach_from_tas": 0.6679,  # (TAS=200 m/s at 10km)
-    "mach_from_cas": 1.0505,  # (CAS=200 m/s at 10km)
+    "mach_from_cas": 1.0504,  # (CAS=200 m/s at 10km)
     # Crossover altitude (CAS=150 m/s, Mach=0.78)
     "crossover_alt": 9335.23,  # m
 }
@@ -79,13 +79,22 @@ class TestAeroAtmospheric:
         """Test atmospheric properties with ISA temperature deviation."""
         aero_obj = Aero()
 
-        # +10K ISA deviation
-        p, rho, T = aero_obj.atmos(10000, dT=10)
-        assert T == pytest.approx(223.15 + 10, rel=RTOL)
+        for h in [0.0, 5000.0, 10000.0, 11000.0, 15000.0]:
+            p_std, rho_std, T_std = aero_obj.atmos(h, dT=0)
+            for dT in [-25, -10, 10, 15]:
+                p, rho, T = aero_obj.atmos(h, dT=dT)
+                assert T == pytest.approx(T_std + dT, rel=1e-9)
+                # Pressure at pressure altitude is invariant to dT
+                assert p == pytest.approx(p_std, rel=1e-12)
+                assert rho == pytest.approx(p / (aero.R * T), rel=1e-12)
+                if dT > 0:
+                    assert rho < rho_std
+                else:
+                    assert rho > rho_std
 
-        # -10K ISA deviation
-        p, rho, T = aero_obj.atmos(10000, dT=-10)
-        assert T == pytest.approx(223.15 - 10, rel=RTOL)
+        # dT clipping matches between atmos and h_isa
+        assert aero_obj.atmos(10000, dT=30) == aero_obj.atmos(10000, dT=15)
+        assert aero_obj.atmos(10000, dT=-40) == aero_obj.atmos(10000, dT=-25)
 
     def test_temperature(self):
         """Test temperature calculation."""
@@ -144,6 +153,30 @@ class TestAeroAtmospheric:
 
         # Warmer atmosphere means same pressure at higher altitude
         assert h_warm > h_std
+
+        # dT clipping matches atmos()
+        assert aero_obj.h_isa(26436.24, dT=30) == pytest.approx(
+            aero_obj.h_isa(26436.24, dT=15), rel=1e-12
+        )
+        assert aero_obj.h_isa(26436.24, dT=-40) == pytest.approx(
+            aero_obj.h_isa(26436.24, dT=-25), rel=1e-12
+        )
+
+    def test_h_isa_roundtrip_and_zero_guard(self):
+        """Test atmos/h_isa roundtrip, tropopause continuity, and zero guard."""
+        aero_obj = Aero()
+
+        for h in [0.0, 5000.0, 10000.0, 11000.0, 15000.0, 20000.0]:
+            assert aero_obj.h_isa(aero_obj.pressure(h)) == pytest.approx(h, abs=1e-6)
+
+        T1 = aero.T0 + aero.beta * 11000.0
+        p1 = aero.p0 * (T1 / aero.T0) ** (-aero.g0 / (aero.beta * aero.R))
+        for dT in [-25, 0, 10, 15]:
+            assert aero_obj.h_isa(p1 + 1e-3, dT=dT) == pytest.approx(
+                aero_obj.h_isa(p1 - 1e-3, dT=dT), abs=1e-2
+            )
+
+        assert np.isfinite(aero_obj.h_isa(0.0))
 
 
 class TestAeroAirspeedConversions:
@@ -260,7 +293,19 @@ class TestAeroAirspeedConversions:
 
         # At crossover, converting CAS to Mach should give target Mach
         mach_at_cross = aero_obj.cas2mach(v_cas, h_cross)
-        assert mach_at_cross == pytest.approx(mach, rel=0.01)
+        assert mach_at_cross == pytest.approx(mach, rel=1e-6)
+
+        # Stratosphere crossover (h > 11000 m)
+        h_strat = aero_obj.crossover_alt(120.0, 0.78)
+        assert h_strat > 11000.0
+        assert aero_obj.cas2mach(120.0, h_strat) == pytest.approx(0.78, rel=1e-6)
+
+        # Non-standard day consistency
+        for dT in [-25, 15]:
+            h_dt = aero_obj.crossover_alt(v_cas, mach, dT=dT)
+            assert aero_obj.cas2mach(v_cas, h_dt, dT=dT) == pytest.approx(
+                mach, rel=1e-6
+            )
 
     def test_airspeed_with_isa_deviation(self):
         """Test airspeed conversions with ISA temperature deviation."""

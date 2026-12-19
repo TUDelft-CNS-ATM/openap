@@ -101,13 +101,15 @@ class Aero:
         """
         b = self.backend
         dT = b.clip(dT, -25, 15)
-        T0_shift = T0 + dT
+        T1 = T0 + beta * 11000.0
+        p_exp = -g0 / (beta * R)
 
-        T = b.maximum(T0_shift + beta * h, 216.65 + dT)
-        rhotrop = rho0 * b.power(T / T0_shift, 4.256848030018761)
+        T_isa = b.maximum(T0 + beta * h, T1)
+        T = T_isa + dT
+        ptrop = p0 * b.power(T_isa / T0, p_exp)
         dhstrat = b.maximum(0.0, h - 11000.0)
-        rho = rhotrop * b.exp(-dhstrat / 6341.552161)
-        p = rho * R * T
+        p = ptrop * b.exp(-g0 * dhstrat / (R * T1))
+        rho = p / (R * T)
         return p, rho, T
 
     def temperature(self, h: Any, dT: Any = 0) -> Any:
@@ -173,18 +175,22 @@ class Aero:
             Altitude (m).
         """
         b = self.backend
+        dT = b.clip(dT, -25, 15)
         T0_shift = T0 + dT
+        T1_isa = T0 + beta * 11000.0
+        p1 = p0 * b.power(T1_isa / T0, -g0 / (beta * R))
+        p_safe = b.maximum(p, 1e-6)
 
-        # Troposphere: p >= 22630 Pa
-        T = T0_shift * b.power(p0 / p, (beta * R) / g0)
+        # Troposphere: p > p1
+        T = T0_shift * b.power(p0 / p_safe, (beta * R) / g0)
         h = (T - T0_shift) / beta
 
-        # Stratosphere: p < 22630 Pa
-        T1 = T0_shift + beta * 11000
-        p1 = 22630
-        h1 = -R * T1 / g0 * b.log(p / p1) + 11000
+        # Stratosphere: p <= p1
+        T1 = T1_isa + dT
+        h11 = 11000.0 * T0_shift / T0
+        h1 = -R * T1 / g0 * b.log(p_safe / p1) + h11
 
-        return b.where(p > 22630, h, h1)
+        return b.where(p_safe > p1, h, h1)
 
     def tas2mach(self, v_tas: Any, h: Any, dT: Any = 0) -> Any:
         """Convert true airspeed to Mach number.
@@ -310,19 +316,22 @@ class Aero:
         Args:
             v_cas: Calibrated airspeed (m/s).
             mach: Mach number.
-            dT: Temperature shift from ISA (K). Defaults to 0.
+            dT: Temperature shift from ISA (K). Kept for API compatibility;
+                crossover pressure altitude is independent of dT.
 
         Returns:
             Crossover altitude (m).
         """
         b = self.backend
-        T0_shift = T0 + dT
         mach_safe = b.maximum(mach, 1e-4)
         delta = (b.power(0.2 * (v_cas / a0) ** 2 + 1, 3.5) - 1) / (
             b.power(0.2 * mach_safe**2 + 1, 3.5) - 1
         )
-        h = T0_shift / beta * (b.power(delta, -1 * R * beta / g0) - 1)
-        return h
+        T1 = T0 + beta * 11000.0
+        delta_11 = b.power(T1 / T0, -g0 / (beta * R))
+        h_trop = T0 / beta * (b.power(delta, -R * beta / g0) - 1)
+        h_strat = 11000.0 - (R * T1 / g0) * b.log(b.maximum(delta, 1e-12) / delta_11)
+        return b.where(delta >= delta_11, h_trop, h_strat)
 
 
 # =============================================================================

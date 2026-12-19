@@ -4,7 +4,7 @@ This module tests all geographic calculation functions in openap.geo,
 including distance, bearing, latlon, and solar zenith angle calculations.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pytest
@@ -73,6 +73,15 @@ class TestGeoDistance:
         assert isinstance(dist, np.ndarray)
         assert dist.shape == (2,)
         assert dist[0] == pytest.approx(EXPECTED["distance_london_paris"], rel=0.01)
+
+    def test_distance_antipodal(self):
+        """Test antipodal distance does not produce NaN from roundoff."""
+        geo_obj = Geo()
+        d1 = geo_obj.distance(0, 0, 0, 180)
+        d2 = geo_obj.distance(10, 0, -10, 180)
+        assert np.isfinite(d1)
+        assert np.isfinite(d2)
+        assert d1 == pytest.approx(np.pi * geo.r_earth, rel=1e-12)
 
 
 class TestGeoBearing:
@@ -220,6 +229,36 @@ class TestGeoSolarPosition:
         assert len(zenith) == 3
         # At equinox, zenith angle should increase with latitude from equator
         assert zenith[0] < zenith[1] < zenith[2]
+
+    def test_solar_zenith_angle_timezone_aware(self):
+        """Test tz-aware non-UTC datetimes convert to UTC accurately."""
+        geo_obj = Geo()
+
+        dt_utc = datetime(2024, 3, 20, 12, 0, 0, tzinfo=timezone.utc)
+        dt_hst = datetime(2024, 3, 20, 2, 0, 0, tzinfo=timezone(timedelta(hours=-10)))
+        dt_jst = datetime(2024, 3, 20, 21, 0, 0, tzinfo=timezone(timedelta(hours=9)))
+        dt_naive = datetime(2024, 3, 20, 12, 0, 0)
+
+        z_utc = geo_obj.solar_zenith_angle(0.0, 0.0, dt_utc)
+        assert geo_obj.solar_zenith_angle(0.0, 0.0, dt_hst) == pytest.approx(
+            z_utc, abs=1e-9
+        )
+        assert geo_obj.solar_zenith_angle(0.0, 0.0, dt_jst) == pytest.approx(
+            z_utc, abs=1e-9
+        )
+        assert geo_obj.solar_zenith_angle(0.0, 0.0, dt_naive) == pytest.approx(
+            z_utc, abs=1e-9
+        )
+
+        # Day rollover across UTC midnight
+        dt_late_utc = datetime(2024, 3, 21, 1, 0, 0, tzinfo=timezone.utc)
+        dt_prev_hst = datetime(
+            2024, 3, 20, 15, 0, 0, tzinfo=timezone(timedelta(hours=-10))
+        )
+        z_arr = geo_obj.solar_zenith_angle(
+            [0.0, 0.0], [0.0, 0.0], [dt_late_utc, dt_prev_hst]
+        )
+        assert z_arr[0] == pytest.approx(z_arr[1], abs=1e-9)
 
 
 class TestGeoModuleFunctions:

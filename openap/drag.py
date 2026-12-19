@@ -183,7 +183,7 @@ class Drag(DragBase):
 
         if self.wave_drag:
             mach = self.aero.tas2mach(tas * self.aero.kts, alt * self.aero.ft, dT=dT)
-            cl, _qS = self._cl(mass, tas, alt, dT=dT)
+            cl, _qS = self._cl(mass, tas, alt, vs=vs, dT=dT)
 
             sweep = self.aircraft["wing"]["sweep"] * b.pi / 180
             tc = self.aircraft["wing"]["t/c"]
