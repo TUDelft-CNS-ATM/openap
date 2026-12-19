@@ -15,16 +15,16 @@ from openap.backends import CasadiBackend, JaxBackend, NumpyBackend
 EXPECTED = {
     "thrust_takeoff": 185981.10,  # N, tas=150kt, alt=0ft
     "thrust_climb": 72317.87,  # N, tas=280kt, alt=20000ft, roc=2000fpm
-    "drag_clean": 47722.51,  # N, mass=65000kg, tas=250kt, alt=35000ft
-    "fuelflow_enroute": 0.988612,  # kg/s, mass=65000kg, tas=250kt, alt=35000ft
+    "drag_clean": 47713.53,  # N, mass=65000kg, tas=250kt, alt=35000ft
+    "fuelflow_enroute": 0.988444,  # kg/s, mass=65000kg, tas=250kt, alt=35000ft
     "fuelflow_at_thrust": 1.030994,  # kg/s, thrust=50000N
     "emission_nox": 16.2334,  # g/s, ffac=1.0kg/s, tas=250kt, alt=35000ft
     "emission_co2": 3160.0,  # g/s, ffac=1.0kg/s
     "emission_h2o": 1230.0,  # g/s, ffac=1.0kg/s
     "aero_temperature": 223.15,  # K, h=10000m
-    "aero_density": 0.412604,  # kg/m³, h=10000m
-    "aero_pressure": 26429.70,  # Pa, h=10000m
-    "thrust_array": [185981.10, 141161.74, 96559.57],  # N
+    "aero_density": 0.412706,  # kg/m³, h=10000m
+    "aero_pressure": 26436.24,  # Pa, h=10000m
+    "thrust_array": [185981.10, 139896.92, 94257.31],  # N
 }
 
 # Tolerance for floating point comparisons

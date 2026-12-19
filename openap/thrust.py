@@ -133,7 +133,7 @@ class Thrust(ThrustBase):
         b = self.backend
 
         # Flight mach number
-        mach = self.aero.tas2mach(tas * self.aero.kts, 0, dT=dT)
+        mach = self.aero.tas2mach(tas * self.aero.kts, alt * self.aero.ft, dT=dT)
 
         # Engine bypass ratio
         eng_bpr = self.eng_bpr
@@ -241,7 +241,7 @@ class Thrust(ThrustBase):
             alt > 30000, ratio_seg3, b.where(alt > 10000, ratio_seg2, ratio_seg1)
         )
 
-        F = ratio * Fcr
+        F = b.maximum(ratio * Fcr, 0.0)
         return F
 
     def descent_idle(self, tas: Numeric, alt: Numeric, dT: Numeric = 0) -> Numeric:

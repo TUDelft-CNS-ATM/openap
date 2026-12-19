@@ -28,7 +28,7 @@ from scipy import optimize
 
 gas_constant_water_vapor = 461.51  # J/(kg·K)
 gas_constant_dry_air = 287.05  # J/(kg·K)
-temperature_steam = 372.15  # K
+temperature_steam = 373.15  # K
 pressure_steam = 101325  # Pa
 temperature_ice_point = 273.16  # K
 pressure_ice_point = 611.73  # Pa
@@ -308,15 +308,18 @@ def rf_shortwave(zenith, tau, tau_c):
     Fsw = 1 - (Fr * (1 - np.exp(-delta_SR * reff)))
 
     # Solar direct radiation and cosine of zenith
-    SDR = np.cos(np.deg2rad(zenith)) * S0
-    mu = np.cos(np.deg2rad(zenith))
+    zenith_arr = np.asarray(zenith)
+    daytime = zenith_arr < 90
+    mu = np.cos(np.deg2rad(zenith_arr))
+    mu_safe = np.where(daytime, np.maximum(mu, 1e-12), 1.0)
+    SDR = mu_safe * S0
 
     # Effective optical depths
-    tau_eff = (tau * Fsw) / mu
-    tau_c_eff = (tau_c * Fsw) / mu
+    tau_eff = (tau * Fsw) / mu_safe
+    tau_c_eff = (tau_c * Fsw) / mu_safe
 
     # Angular function
-    F_mu = (((1 - mu) ** B_mu) / ((1 / 2) ** B_mu)) - 1
+    F_mu = (((1 - mu_safe) ** B_mu) / ((1 / 2) ** B_mu)) - 1
 
     # Contrail reflectance
     R_c = 1 - np.exp(-gamma_val * tau_eff)
@@ -328,8 +331,8 @@ def rf_shortwave(zenith, tau, tau_c):
     # Shortwave forcing (negative = cooling)
     rf = -SDR * ((tA - Aeff) ** 2) * alpha_c * E_sw
 
-    # Return 0 for nighttime
-    return np.where(zenith > 90, 0, rf)
+    # Return 0 for horizon and nighttime
+    return np.where(daytime, rf, 0.0)
 
 
 def rf_longwave(olr, temperature):

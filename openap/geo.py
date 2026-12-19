@@ -18,7 +18,7 @@ Usage:
     dist = geo_jax.distance(51.5, -0.1, 48.85, 2.35)
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Optional, Tuple, Union
 
 from openap.backends import BackendType, NumpyBackend, default_backend
@@ -79,7 +79,11 @@ class Geo:
         dlon = lon2_r - lon1_r
         dlat = lat2_r - lat1_r
 
-        a = b.sin(dlat / 2) ** 2 + b.cos(lat1_r) * b.cos(lat2_r) * b.sin(dlon / 2) ** 2
+        a = b.clip(
+            b.sin(dlat / 2) ** 2 + b.cos(lat1_r) * b.cos(lat2_r) * b.sin(dlon / 2) ** 2,
+            0.0,
+            1.0,
+        )
         c = 2 * b.arcsin(b.sqrt(a))
         dist = c * (r_earth + h)
         return dist
@@ -168,19 +172,28 @@ class Geo:
         """
         import numpy as np
 
+        def _to_utc_doy_hour(t):
+            if (
+                hasattr(t, "tzinfo")
+                and t.tzinfo is not None
+                and t.utcoffset() is not None
+            ):
+                t = t.astimezone(timezone.utc)
+            return (
+                t.timetuple().tm_yday,
+                t.hour + t.minute / 60 + t.second / 3600,
+            )
+
         # Convert timestamp to day of year and fractional hour
         if hasattr(timestamp, "__iter__") and not isinstance(timestamp, str):
             # Array of timestamps
             timestamps = np.asarray(timestamp)
             if hasattr(timestamps[0], "timetuple"):
-                day_of_year = np.array([t.timetuple().tm_yday for t in timestamps])
-                hour_utc = np.array(
-                    [t.hour + t.minute / 60 + t.second / 3600 for t in timestamps]
-                )
+                converted = [_to_utc_doy_hour(t) for t in timestamps]
+                day_of_year = np.array([c[0] for c in converted])
+                hour_utc = np.array([c[1] for c in converted])
             else:
                 # Assume unix timestamp
-                from datetime import timezone
-
                 dts = [datetime.fromtimestamp(t, tz=timezone.utc) for t in timestamps]
                 day_of_year = np.array([dt.timetuple().tm_yday for dt in dts])
                 hour_utc = np.array(
@@ -189,14 +202,9 @@ class Geo:
         else:
             # Single timestamp
             if hasattr(timestamp, "timetuple"):
-                day_of_year = timestamp.timetuple().tm_yday
-                hour_utc = (
-                    timestamp.hour + timestamp.minute / 60 + timestamp.second / 3600
-                )
+                day_of_year, hour_utc = _to_utc_doy_hour(timestamp)
             else:
                 # Assume unix timestamp
-                from datetime import timezone
-
                 dt = datetime.fromtimestamp(timestamp, tz=timezone.utc)
                 day_of_year = dt.timetuple().tm_yday
                 hour_utc = dt.hour + dt.minute / 60 + dt.second / 3600

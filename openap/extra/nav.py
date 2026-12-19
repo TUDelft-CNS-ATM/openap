@@ -42,9 +42,11 @@ def airport(name: str) -> Optional[Dict]:
         country, and region information. None if not found.
 
     """
+    global airports
+
     NAME = str(name).upper()
 
-    if not isinstance(airport, pd.DataFrame):
+    if not isinstance(airports, pd.DataFrame):
         airports = _read_airport()
 
     df = airports[airports["icao"] == NAME]
@@ -67,7 +69,7 @@ def closest_airport(lat: float, lon: float) -> Optional[str]:
     """
     global airports
 
-    if not isinstance(airport, pd.DataFrame):
+    if not isinstance(airports, pd.DataFrame):
         airports = _read_airport()
 
     df = airports[

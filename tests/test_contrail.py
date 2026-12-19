@@ -240,8 +240,12 @@ class TestContrailRadiativeForcing:
 
         rf_sw = contrail.rf_shortwave(zenith, tau, tau_c)
 
-        # Very small or zero forcing at horizon
-        assert abs(rf_sw) < 1.0
+        # Zero forcing at horizon with no division by zero
+        assert rf_sw == 0.0
+        assert contrail.rf_shortwave(90, 0.0, 0.0) == 0.0
+        assert np.all(
+            contrail.rf_shortwave(np.array([90, 100, 180]), 0.7, 0.6) == 0.0
+        )
 
     def test_rf_shortwave_array(self):
         """Test shortwave forcing with array inputs."""
@@ -401,6 +405,7 @@ class TestContrailModuleConstants:
         """Test that physical constants have correct values."""
         assert contrail.gas_constant_water_vapor == 461.51
         assert contrail.gas_constant_dry_air == 287.05
+        assert contrail.temperature_steam == 373.15
         assert contrail.ei_water == 1.2232
         assert contrail.spec_combustion_heat == 43e6
 
