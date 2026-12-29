@@ -1,26 +1,30 @@
 """Trajectory generator based on WRAP model.
 
-This module defines the Generator class than can be used to generate flight
-trajectories using the WRAP kinematic performance model from OpenAP.
+FlightGenerator generates flight trajectories using the WRAP kinematic
+performance model from OpenAP.
 
 Examples::
 
-    trajgen = Generator(ac='a320')
+    from openap import FlightGenerator
+
+    trajgen = FlightGenerator(ac="A320")
 
     trajgen.enable_noise()   # enable Gaussian noise in trajectory data
 
     df_cl = trajgen.climb(dt=10, cas_const_cl=280, mach_const_cl=0.78, alt_cr=35000)
-    df_cl = trajgen.climb(dt=10, random=True)  # using radomparameters
+    df_cl = trajgen.climb(dt=10, random=True)
 
     df_de = trajgen.descent(dt=10, cas_const_de=280, mach_const_de=0.78, alt_cr=35000)
     df_de = trajgen.descent(dt=10, random=True)
 
-    df_cr = trajgen.cruise(dt=60, range_cr=2000, alt_cr=35000, m_cr=0.78)
+    # Cruise for 2,000 km at Mach 0.78.
+    df_cr = trajgen.cruise(dt=60, range_cr=2_000_000, alt_cr=35000, mach_cr=0.78)
     df_cr = trajgen.cruise(dt=60, random=True)
 
-    df_all = trajgen.complete(dt=10, alt_cr=35000, m_cr=0.78,
-                                cas_const_cl=280, mach_const_cl=0.78,
-                                cas_const_de=280, mach_const_de=0.78)
+    df_all = trajgen.complete(
+        dt=10, range_cr=2_000_000, alt_cr=35000, mach_cr=0.78,
+        cas_const_cl=280, cas_const_de=280,
+    )
     df_all = trajgen.complete(dt=10, random=True)
 
 """
@@ -402,7 +406,7 @@ class FlightGenerator:
 
         Keyword Args:
             dt: Time step in seconds. Defaults to 1.
-            range_cr: Cruise range (km).
+            range_cr: Cruise distance in meters (e.g., 1_000_000 for 1,000 km).
             alt_cr: Cruise altitude (ft).
             mach_cr: Cruise Mach number.
             random: Generate trajectory with random parameters. Defaults to False.
@@ -496,12 +500,10 @@ class FlightGenerator:
         Keyword Args:
             dt: Time step in seconds. Defaults to 1.
             cas_const_cl: Constant CAS for climb (kt).
-            mach_const_cl: Constant Mach for climb.
             cas_const_de: Constant CAS for descent (kt).
-            mach_const_de: Constant Mach for descent.
-            range_cr: Cruise range (km).
+            range_cr: Cruise distance in meters (e.g., 1_000_000 for 1,000 km).
             alt_cr: Target cruise altitude (ft).
-            mach_cr: Cruise Mach number.
+            mach_cr: Cruise Mach number, also used for climb and descent.
             random: Generate trajectory with random parameters. Defaults to False.
 
         Returns:
